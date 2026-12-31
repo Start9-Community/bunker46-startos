@@ -9,7 +9,7 @@ WORKDIR /app
 FROM base AS source
 COPY upstream-project/ ./
 COPY patches/ /patches/
-RUN git apply --check /patches/*.patch && git apply /patches/*.patch
+RUN set -e; for p in /patches/*.patch; do [ -e "$p" ] || continue; git apply --check "$p"; git apply "$p"; done
 
 FROM base AS deps
 COPY --from=source /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json /app/.npmrc ./
