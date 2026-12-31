@@ -38,5 +38,6 @@ Back up Bunker46 from the StartOS backup UI. The backup includes the database (v
 
 ## Limitations
 
+- Bunker46 and your Nostr client must share a relay. Use a `wss://` relay with a public address; Bunker46 cannot use a LAN-only relay, even by hostname.
 - Passkeys/WebAuthn may not work on all StartOS interface URLs. A passkey is tied to one exact website address, such as `https://bunker.example.com`. StartOS can expose the same service through several addresses, including a LAN address, a `.local` address, an onion address, and a custom domain. Bunker46 currently expects one fixed passkey address, so a passkey created on one StartOS URL may not work from another StartOS URL. Username/password login, TOTP, and NIP-46 signing do not depend on that passkey setting.
 - Keep the Bunker46 service volumes secure. They contain the encrypted key database and the package secrets needed to decrypt it.

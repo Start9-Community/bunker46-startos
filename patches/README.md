@@ -5,7 +5,9 @@ submodule with `git apply --check` followed by `git apply`. Changed context must
 build so every upstream update revalidates the fix. The submodule stays unmodified.
 The build skips this step when the folder holds no patch.
 
-There are currently no carried patches.
+- **0002 — prefer usable client connections.** On a shared signer key, a revoked connection
+  must not block a usable connection or an operator-authorized pairing on another account.
+  Retire when upstream covers both lookup and pairing with a revoked match.
 
 ## Retired
 
