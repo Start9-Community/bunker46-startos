@@ -1,0 +1,136 @@
+Prefer usable NIP-46 connections over revoked matches.
+
+Retire when upstream covers lookup and pairing with a revoked match.
+
+diff --git a/apps/server/src/bunker/bunker-rpc.handler.spec.ts b/apps/server/src/bunker/bunker-rpc.handler.spec.ts
+--- a/apps/server/src/bunker/bunker-rpc.handler.spec.ts
++++ b/apps/server/src/bunker/bunker-rpc.handler.spec.ts
+@@ -248,13 +248,19 @@
+       expect(res.result).toBe('the-secret');
+     });
+ 
+-    it('first bunker:// pairing consumes the pending secret and echoes it', async () => {
++    it.each([
++      ['with no existing connection', null],
++      [
++        'with a revoked connection on another account',
++        { ...makeConnection([], 'REVOKED'), id: 'revoked-conn', userId: 'other-user' },
++      ],
++    ])('pairs using the pending secret %s', async (_case, previous) => {
+       const lookup = vi
+         .fn()
+         .mockReturnValue({ userId: 'user-1', nsecKeyId: 'key-1', name: 'New App' });
+       handler.setPendingSecretLookup(lookup);
+       vi.mocked(connections.findByClientAndSigner!)
+-        .mockResolvedValueOnce(null as never)
++        .mockResolvedValueOnce(previous as never)
+         .mockResolvedValueOnce(makeConnection([], 'PENDING', 'pairing-secret') as never);
+       const res = await handle(request('connect', [SIGNER, 'pairing-secret']));
+       expect(lookup).toHaveBeenCalledWith(SIGNER, 'pairing-secret');
+@@ -267,6 +273,15 @@
+       );
+       expect(connections.updateConnectionStatus).toHaveBeenCalledWith('conn-1', 'ACTIVE');
+       expect(res).toEqual({ id: 'req-1', result: 'pairing-secret', error: undefined });
++    });
++
++    it('still rejects a revoked connection when there is no pending pairing', async () => {
++      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(
++        makeConnection([], 'REVOKED') as never,
++      );
++      const res = await handle(request('connect', [SIGNER]));
++      expect(res).toEqual({ id: 'req-1', error: 'Connection revoked' });
++      expect(connections.createConnection).not.toHaveBeenCalled();
+     });
+ 
+     // A bound client re-connecting without its (single-use, already consumed) secret is what a
+diff --git a/apps/server/src/bunker/bunker-rpc.handler.ts b/apps/server/src/bunker/bunker-rpc.handler.ts
+--- a/apps/server/src/bunker/bunker-rpc.handler.ts
++++ b/apps/server/src/bunker/bunker-rpc.handler.ts
+@@ -72,8 +72,8 @@
+     const methodName = sanitizeMethodName(request.method);
+     let connection = await this.connections.findByClientAndSigner(clientPubkey, signerPubkey);
+ 
+-    if (!connection && request.method === 'connect') {
+-      connection = await this.handleNewConnect(clientPubkey, signerPubkey, request);
++    if (request.method === 'connect' && (!connection || connection.status === 'REVOKED')) {
++      connection = (await this.handleNewConnect(clientPubkey, signerPubkey, request)) ?? connection;
+     }
+ 
+     if (!connection) {
+diff --git a/apps/server/src/connections/connections.service.spec.ts b/apps/server/src/connections/connections.service.spec.ts
+--- a/apps/server/src/connections/connections.service.spec.ts
++++ b/apps/server/src/connections/connections.service.spec.ts
+@@ -227,6 +227,37 @@
+     });
+   });
+ 
++  describe('findByClientAndSigner', () => {
++    const identity = { clientPubkey: 'client-pub', nsecKey: { publicKey: 'signer-pub' } };
++
++    it('returns a usable connection without looking for revoked matches', async () => {
++      const active = { id: 'active', status: 'ACTIVE' };
++      const find = vi.mocked(prisma.bunkerConnection!.findFirst);
++      find.mockResolvedValueOnce(active as never);
++
++      await expect(service.findByClientAndSigner('client-pub', 'signer-pub')).resolves.toEqual(
++        active,
++      );
++      expect(find).toHaveBeenCalledExactlyOnceWith(
++        expect.objectContaining({ where: { ...identity, status: { in: ['ACTIVE', 'PENDING'] } } }),
++      );
++    });
++
++    it('returns a revoked match only after looking for a usable connection', async () => {
++      const revoked = { id: 'revoked', status: 'REVOKED' };
++      const find = vi.mocked(prisma.bunkerConnection!.findFirst);
++      find.mockResolvedValueOnce(null).mockResolvedValueOnce(revoked as never);
++
++      await expect(service.findByClientAndSigner('client-pub', 'signer-pub')).resolves.toEqual(
++        revoked,
++      );
++      expect(find).toHaveBeenNthCalledWith(
++        2,
++        expect.objectContaining({ where: { ...identity, status: { in: ['REVOKED'] } } }),
++      );
++    });
++  });
++
+   describe('getConnection', () => {
+     it('should throw NotFoundException when connection not found', async () => {
+       await expect(service.getConnection('conn-1', 'user-1')).rejects.toThrow(NotFoundException);
+diff --git a/apps/server/src/connections/connections.service.ts b/apps/server/src/connections/connections.service.ts
+--- a/apps/server/src/connections/connections.service.ts
++++ b/apps/server/src/connections/connections.service.ts
+@@ -315,19 +315,21 @@
+    * cannot have a request addressed to key A served by a connection bound to key B — which could
+    * sign/decrypt with the wrong key under a different, possibly broader permission set.
+    *
+-   * REVOKED connections are returned too, so the RPC handler can tell the client it was revoked. The
+-   * caller MUST check the status before serving the request.
++   * A revoked match never masks an active or pending match. The caller must reject revoked matches.
+    */
+   async findByClientAndSigner(clientPubkey: string, signerPubkey: string) {
+-    return this.prisma.bunkerConnection.findFirst({
+-      where: {
+-        clientPubkey,
+-        status: { in: ['ACTIVE', 'PENDING', 'REVOKED'] },
+-        nsecKey: { publicKey: signerPubkey },
+-      },
+-      include: { permissions: true, nsecKey: true },
+-      orderBy: { createdAt: 'desc' },
+-    });
++    const findWithStatuses = (statuses: PrismaConnectionStatus[]) =>
++      this.prisma.bunkerConnection.findFirst({
++        where: {
++          clientPubkey,
++          status: { in: statuses },
++          nsecKey: { publicKey: signerPubkey },
++        },
++        include: { permissions: true, nsecKey: true },
++        orderBy: { createdAt: 'desc' },
++      });
++
++    return (await findWithStatuses(['ACTIVE', 'PENDING'])) ?? findWithStatuses(['REVOKED']);
+   }
+ 
+   async getAllConnectionsForNsecKey(nsecKeyId: string) {

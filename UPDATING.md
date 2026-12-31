@@ -1,14 +1,14 @@
 # Updating the upstream version
 
-This package builds [dsbaars/bunker46](https://github.com/dsbaars/bunker46) from the pinned `upstream-project` Git submodule. Upstream currently publishes no GitHub releases, so "latest" means the latest suitable commit on the default branch.
+This package builds [dsbaars/bunker46](https://github.com/dsbaars/bunker46) from the pinned `upstream-project` Git submodule. Select the newest stable upstream `v*` tag, not the head of `main`.
 
 ## Determine the latest upstream ref
 
 ```sh
-git ls-remote https://github.com/dsbaars/bunker46.git refs/heads/main
+git ls-remote --tags --refs https://github.com/dsbaars/bunker46.git 'refs/tags/v*'
 ```
 
-Before changing the pin, verify that the candidate still contains the production Dockerfiles, `pnpm-lock.yaml`, `apps/server/prisma/schema.prisma`, and the web/API workspace packages.
+Before changing the pin, verify that the tag still contains `pnpm-lock.yaml`, the web and server workspaces, and the server's Prisma schema and entrypoint.
 
 ## Apply the bump
 
@@ -23,7 +23,7 @@ Before changing the pin, verify that the candidate still contains the production
 
 ## Sidecar images
 
-`images.postgres` and `images.valkey` in `startos/manifest/index.ts` are pinned to exact tags. Bring each to the newest tag in its major: `postgres:17.<minor>-alpine` and `valkey/valkey:8.<minor>.<patch>-alpine`. A Postgres major bump needs a data migration.
+`images.db` and `images.valkey` in `startos/manifest/index.ts` are pinned to exact tags. Bring each to the newest tag in its major: `postgres:17.<minor>-alpine` and `valkey/valkey:8.<minor>.<patch>-alpine`. A Postgres major bump needs a data migration.
 
 ```sh
 curl -fsSL "https://hub.docker.com/v2/repositories/library/postgres/tags?page_size=50&name=17.&ordering=last_updated" \

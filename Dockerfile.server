@@ -9,7 +9,7 @@ WORKDIR /app
 FROM base AS source
 COPY upstream-project/ ./
 COPY patches/ /patches/
-RUN git apply --check /patches/*.patch && git apply /patches/*.patch
+RUN set -e; for p in /patches/*.patch; do [ -e "$p" ] || continue; git apply --check "$p"; git apply "$p"; done
 
 FROM base AS deps
 COPY --from=source /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json /app/.npmrc ./
@@ -33,7 +33,10 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
 RUN pnpm exec prisma generate
 WORKDIR /app
 RUN pnpm --filter @bunker46/server... run build \
-  && pnpm --filter @bunker46/server exec vitest run src/common/process-guards.spec.ts
+  && pnpm --filter @bunker46/server exec vitest run \
+    src/common/process-guards.spec.ts \
+    src/bunker/bunker-rpc.handler.spec.ts \
+    src/connections/connections.service.spec.ts
 
 FROM base AS production
 RUN addgroup --system --gid 1001 bunker \

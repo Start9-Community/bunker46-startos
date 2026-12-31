@@ -50,9 +50,9 @@ Four images: two upstream datastores, and the application's server and web halve
 | `bunker46-server` | `server` | The API — attach here for application logs           |
 | `bunker46-web`    | `web`    | Caddy, serving the app and proxying the API          |
 
-**Upstream is pinned by a Git submodule commit.** Both Dockerfiles build from `upstream-project`, so the server and web halves share one source pin. Run `git submodule update --init` before building. The server applies the carried patches documented in `patches/README.md` and runs the upstream process-guard regression tests during its image build.
+**Upstream is pinned by a Git submodule commit.** Both Dockerfiles build from `upstream-project`, so the server and web halves share one source pin. Run `git submodule update --init` before building. The server applies the patches documented in `patches/README.md` and runs the process-guard and connection regression tests during its image build.
 
-**Relay handshake timeouts do not restart the API server.** A carried patch lets the existing relay watchdog recover from a timed-out WebSocket handshake. Unrelated application exceptions still terminate the API server so StartOS can restart it.
+**Relay handshake timeouts do not restart the API server.** Upstream treats a timed-out WebSocket handshake as transient, so the relay watchdog retries it. Unrelated application exceptions still terminate the API server so StartOS can restart it.
 
 **The server's entrypoint baselines an existing database before starting.** It looks for a `users` table with no matching migration record and, if it finds one, marks the initial migration as already applied. That exists so a database created before the package adopted migrations is not re-migrated over the top of live data — a check on every start, not a one-time step.
 
@@ -179,7 +179,7 @@ The dump authenticates with the database password from the store, so the two hal
 3. **The datastores are private.** PostgreSQL and Valkey are sidecars of this service and cannot be shared with, or substituted by, other services.
 4. **Secrets never rotate.** There is deliberately no action to regenerate the encryption key, because doing so would make every stored Nostr key unreadable.
 5. **The cache is not persisted** — it runs with saving disabled, so a restart empties it. Nothing durable lives there.
-6. **Upstream is pinned by commit**, not by release, so the packaged version is whatever that reference points at.
+6. **Relays require `wss://` and a public address.** Bunker46 excludes private addresses from relay DNS lookups, so a hostname that resolves only to private addresses is not usable.
 
 ---
 
