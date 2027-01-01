@@ -130,7 +130,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
           LOG_LEVEL: 'info',
           ALLOW_REGISTRATION: String(allowRegistration),
           COOKIE_SECURE: 'false',
-          TRUST_PROXY: 'true',
+          // Caddy on loopback and the StartOS proxy on the lxc bridge; the client is the next address
+          // in X-Forwarded-For. 'true' would also trust LAN clients, which could then pick their address.
+          TRUST_PROXY: 'loopback,10.0.3.0/24',
         },
       },
       ready: {
