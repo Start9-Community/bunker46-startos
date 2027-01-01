@@ -9,9 +9,9 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Bunker46](https://github.com/dsbaars/bunker46) is a self-hosted NIP-46 Nostr key manager: it keeps your private keys encrypted on your own server and signs requests for connected Nostr clients, so no app ever holds the key itself. This package runs it with its database and cache as private sidecars, generates every secret it needs, and adds a way back in if you lose your password.
+[Bunker46](https://github.com/bunker46/bunker46) is a self-hosted NIP-46 Nostr key manager: it keeps your private keys encrypted on your own server and signs requests for connected Nostr clients, so no app ever holds the key itself. This package runs it with its database and cache as private sidecars, generates every secret it needs, and adds a way back in if you lose your password.
 
-- **Upstream repo:** <https://github.com/dsbaars/bunker46>
+- **Upstream repo:** <https://github.com/bunker46/bunker46>
 - **Wrapper repo:** <https://github.com/Start9-Community/bunker46-startos>
 
 ---

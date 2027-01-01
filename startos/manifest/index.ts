@@ -6,7 +6,7 @@ export const manifest = setupManifest({
   title: 'Bunker46',
   license: 'MIT',
   packageRepo: 'https://github.com/Start9-Community/bunker46-startos',
-  upstreamRepo: 'https://github.com/dsbaars/bunker46',
+  upstreamRepo: 'https://github.com/bunker46/bunker46',
   marketingUrl: 'https://bunker46.github.io/',
   donationUrl: null,
   description: { short, long },

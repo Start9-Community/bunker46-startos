@@ -4,7 +4,7 @@ Bunker46 is a self-hosted NIP-46 Nostr key manager. It stores your nsec keys enc
 
 ## Documentation
 
-- [Bunker46 on GitHub](https://github.com/dsbaars/bunker46) — the upstream project: what NIP-46 signing does, and the application's own guide.
+- [Bunker46 on GitHub](https://github.com/bunker46/bunker46) — the upstream project: what NIP-46 signing does, and the application's own guide.
 
 ## Getting set up
 

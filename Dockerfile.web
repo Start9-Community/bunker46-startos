@@ -1,16 +1,16 @@
-FROM node:24.22.3-slim AS base
+FROM node:26.15.1-slim AS base
 
 RUN apt-get update -y \
   && apt-get install -y --no-install-recommends ca-certificates git \
   && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && corepack prepare pnpm@10.10.0 --activate
+RUN npm install -g pnpm@12.31.0
 WORKDIR /app
 
 FROM base AS source
 COPY upstream-project/ ./
 
 FROM base AS deps
-COPY --from=source /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json /app/.npmrc ./
+COPY --from=source /app/pnpm-lock.yaml /app/pnpm-workspace.yaml /app/package.json ./
 COPY --from=source /app/apps/web/package.json apps/web/package.json
 COPY --from=source /app/packages/tsconfig/package.json packages/tsconfig/package.json
 COPY --from=source /app/packages/eslint-config/package.json packages/eslint-config/package.json
@@ -19,11 +19,16 @@ COPY --from=source /app/packages/config/package.json packages/config/package.jso
 RUN pnpm install --frozen-lockfile --filter @bunker46/web...
 
 FROM base AS build
+# The dependencies come from the deps stage, so pnpm must not install them again before each command.
+ENV pnpm_config_verify_deps_before_run=false
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/packages ./packages
 COPY --from=source /app ./
 WORKDIR /app
+# The commit shown under Settings. The build has no .git directory, so this must match the
+# upstream-project gitlink (see UPDATING.md).
+ARG GIT_COMMIT=4ace655deedd297c7dba981b5ad8c7b9680abe17
 RUN pnpm --filter @bunker46/web... run build
 
 FROM caddy:2-alpine AS production

@@ -1,0 +1,299 @@
+diff --git a/apps/server/prisma/migrations/20270101220000_deduplicate_connection_permissions/migration.sql b/apps/server/prisma/migrations/20270101220000_deduplicate_connection_permissions/migration.sql
+new file mode 100644
+index 0000000..19b9e1e
+--- /dev/null
++++ b/apps/server/prisma/migrations/20270101220000_deduplicate_connection_permissions/migration.sql
+@@ -0,0 +1,15 @@
++-- A permission without a kind (nip44_encrypt, or sign_event for every kind) could be stored more
++-- than once: the unique index on (connection_id, method, kind) treats two NULL kinds as different.
++-- Clients that ask for their permissions on every connect left a new pending request each time, and
++-- approving it stored the grant again. Keep one row per connection, method and kind: a grant if
++-- there is one, else a single request.
++DELETE FROM "connection_permissions" AS p
++USING (
++  SELECT "id",
++    row_number() OVER (
++      PARTITION BY "connection_id", "method", "kind"
++      ORDER BY "allowed" DESC, "id"
++    ) AS n
++  FROM "connection_permissions"
++) AS ranked
++WHERE p."id" = ranked."id" AND ranked.n > 1;
+diff --git a/apps/server/src/connections/connections.service.spec.ts b/apps/server/src/connections/connections.service.spec.ts
+index 9109f92..d906622 100644
+--- a/apps/server/src/connections/connections.service.spec.ts
++++ b/apps/server/src/connections/connections.service.spec.ts
+@@ -351,6 +351,21 @@ describe('ConnectionsService', () => {
+         ],
+       });
+     });
++
++    it('stores a repeated method/kind once', async () => {
++      await service.setPermissions('conn-1', [
++        { method: 'nip44_encrypt' },
++        { method: 'nip44_encrypt' },
++        { method: 'sign_event', kind: 1 },
++        { method: 'sign_event', kind: 1 },
++      ]);
++      expect(prisma.connectionPermission?.createMany).toHaveBeenCalledWith({
++        data: [
++          { connectionId: 'conn-1', method: 'nip44_encrypt', kind: null, allowed: true },
++          { connectionId: 'conn-1', method: 'sign_event', kind: 1, allowed: true },
++        ],
++      });
++    });
+   });
+ 
+   describe('requestPermissions', () => {
+@@ -372,6 +387,36 @@ describe('ConnectionsService', () => {
+       await service.requestPermissions('conn-1', []);
+       expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
+     });
++
++    it('skips what the connection already has, also without a kind', async () => {
++      // The unique index treats two NULL kinds as different, so skipDuplicates cannot catch these.
++      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
++        { method: 'nip44_encrypt', kind: null },
++        { method: 'sign_event', kind: 1 },
++      ] as never);
++      await service.requestPermissions('conn-1', [
++        { method: 'nip44_encrypt' },
++        { method: 'sign_event', kind: 1 },
++        { method: 'sign_event', kind: 7 },
++        { method: 'nip44_decrypt' },
++        { method: 'nip44_decrypt' },
++      ]);
++      expect(prisma.connectionPermission?.createMany).toHaveBeenCalledWith({
++        data: [
++          { connectionId: 'conn-1', method: 'sign_event', kind: 7, allowed: false },
++          { connectionId: 'conn-1', method: 'nip44_decrypt', kind: null, allowed: false },
++        ],
++        skipDuplicates: true,
++      });
++    });
++
++    it('records nothing when everything requested is already there', async () => {
++      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
++        { method: 'nip44_encrypt', kind: null },
++      ] as never);
++      await service.requestPermissions('conn-1', [{ method: 'nip44_encrypt' }]);
++      expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
++    });
+   });
+ 
+   describe('approveRequests', () => {
+@@ -400,6 +445,52 @@ describe('ConnectionsService', () => {
+         },
+         data: { allowed: true },
+       });
++      expect(prisma.connectionPermission?.deleteMany).not.toHaveBeenCalled();
++    });
++
++    it('only removes a request for something that is already granted', async () => {
++      vi.mocked(prisma.bunkerConnection!.findUnique!).mockResolvedValue({
++        id: 'conn-1',
++        userId: 'user-1',
++      } as never);
++      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
++        { method: 'nip44_encrypt', kind: null },
++      ] as never);
++      await service.approveRequests('conn-1', 'user-1', [
++        { method: 'nip44_encrypt' },
++        { method: 'nip44_decrypt' },
++      ]);
++      expect(prisma.connectionPermission?.findMany).toHaveBeenCalledWith({
++        where: {
++          connectionId: 'conn-1',
++          allowed: true,
++          OR: [
++            { method: 'nip44_encrypt', kind: null },
++            { method: 'nip44_decrypt', kind: null },
++          ],
++        },
++        select: { method: true, kind: true },
++      });
++      expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledWith({
++        where: {
++          connectionId: 'conn-1',
++          allowed: false,
++          OR: [{ method: 'nip44_encrypt', kind: null }],
++        },
++      });
++      // What is left to approve (here nip44_decrypt) still becomes a grant; the already-granted
++      // request is gone by then, so it cannot become a second grant.
++      expect(prisma.connectionPermission?.updateMany).toHaveBeenCalledWith({
++        where: {
++          connectionId: 'conn-1',
++          allowed: false,
++          OR: [
++            { method: 'nip44_encrypt', kind: null },
++            { method: 'nip44_decrypt', kind: null },
++          ],
++        },
++        data: { allowed: true },
++      });
+     });
+   });
+ 
+diff --git a/apps/server/src/connections/connections.service.ts b/apps/server/src/connections/connections.service.ts
+index 3d04336..b4e3690 100644
+--- a/apps/server/src/connections/connections.service.ts
++++ b/apps/server/src/connections/connections.service.ts
+@@ -167,7 +167,8 @@ export class ConnectionsService {
+    * RPC handler. Pending requests (`allowed = false`) are PRESERVED, so editing the whitelist never
+    * silently discards a client's outstanding permission request.
+    */
+-  async setPermissions(connectionId: string, permissions: PermissionDescriptor[]) {
++  async setPermissions(connectionId: string, requested: PermissionDescriptor[]) {
++    const permissions = uniquePermissions(requested);
+     await this.prisma.connectionPermission.deleteMany({ where: { connectionId, allowed: true } });
+     if (permissions.length > 0) {
+       // Drop any pending row that is now being granted, to satisfy the (connectionId, method, kind)
+@@ -195,8 +196,17 @@ export class ConnectionsService {
+    * to approve. Pending rows do NOT grant anything (the handler enforces only `allowed = true`), so a
+    * client can never self-escalate. Rows that already exist (granted or pending) for the same
+    * method/kind are skipped, so this never downgrades a granted permission and is idempotent.
++   * They are looked up first: the unique index treats two rows without a kind as different, so
++   * skipDuplicates alone would record nip44_encrypt again on every connect.
+    */
+-  async requestPermissions(connectionId: string, permissions: PermissionDescriptor[]) {
++  async requestPermissions(connectionId: string, requested: PermissionDescriptor[]) {
++    if (requested.length === 0) return;
++    const existing = await this.prisma.connectionPermission.findMany({
++      where: { connectionId },
++      select: { method: true, kind: true },
++    });
++    const known = new Set(existing.map((p) => permissionKey(p)));
++    const permissions = uniquePermissions(requested).filter((p) => !known.has(permissionKey(p)));
+     if (permissions.length === 0) return;
+     await this.prisma.connectionPermission.createMany({
+       data: permissions.map((p) => ({
+@@ -217,12 +227,24 @@ export class ConnectionsService {
+   async approveRequests(connectionId: string, userId: string, permissions: PermissionDescriptor[]) {
+     const conn = await this.prisma.bunkerConnection.findUnique({ where: { id: connectionId } });
+     if (!conn || conn.userId !== userId) throw new NotFoundException();
++    const match = permissions.map((p) => ({ method: p.method, kind: p.kind ?? null }));
++    // A request for something that is already granted only has to go away: turning it into a grant
++    // would store the same grant twice.
++    const granted = await this.prisma.connectionPermission.findMany({
++      where: { connectionId, allowed: true, OR: match },
++      select: { method: true, kind: true },
++    });
++    if (granted.length > 0) {
++      await this.prisma.connectionPermission.deleteMany({
++        where: {
++          connectionId,
++          allowed: false,
++          OR: granted.map((p) => ({ method: p.method, kind: p.kind })),
++        },
++      });
++    }
+     await this.prisma.connectionPermission.updateMany({
+-      where: {
+-        connectionId,
+-        allowed: false,
+-        OR: permissions.map((p) => ({ method: p.method, kind: p.kind ?? null })),
+-      },
++      where: { connectionId, allowed: false, OR: match },
+       data: { allowed: true },
+     });
+     await this.eventsService.publishUserActivity(userId);
+@@ -341,3 +363,19 @@ export class ConnectionsService {
+     });
+   }
+ }
++
++/** Method and kind as one value; a missing kind is a value of its own, unlike NULL in the index. */
++function permissionKey(p: { method: string; kind?: number | null }): string {
++  return `${p.method}:${p.kind ?? '*'}`;
++}
++
++/** The list without repeated method/kind pairs, first one kept. */
++function uniquePermissions(permissions: PermissionDescriptor[]): PermissionDescriptor[] {
++  const seen = new Set<string>();
++  return permissions.filter((p) => {
++    const key = permissionKey(p);
++    if (seen.has(key)) return false;
++    seen.add(key);
++    return true;
++  });
++}
+diff --git a/apps/server/test/deduplicate-connection-permissions.int.spec.ts b/apps/server/test/deduplicate-connection-permissions.int.spec.ts
+new file mode 100644
+index 0000000..2496cd3
+--- /dev/null
++++ b/apps/server/test/deduplicate-connection-permissions.int.spec.ts
+@@ -0,0 +1,73 @@
++import { readFile } from 'node:fs/promises';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { PrismaService } from '../src/prisma/prisma.service.js';
++
++const RUN = process.env['RUN_DB_TESTS'] === '1';
++const MIGRATION =
++  '../prisma/migrations/20270101220000_deduplicate_connection_permissions/migration.sql';
++
++describe.skipIf(!RUN)('deduplicate_connection_permissions migration (DB integration)', () => {
++  let prisma: PrismaService;
++
++  beforeAll(async () => {
++    prisma = new PrismaService();
++    await prisma.onModuleInit();
++  });
++  afterAll(async () => {
++    if (prisma) await prisma.onModuleDestroy();
++  });
++
++  /** Runs the migration on `[id, connection, method, kind, allowed]` rows; returns the ids left. */
++  async function migrate(rows: [string, string, string, number | null, boolean][]) {
++    const sql = await readFile(new URL(MIGRATION, import.meta.url), 'utf8');
++    return prisma.$transaction(async (tx) => {
++      // A temporary table hides the real one, which other test files use at the same time. Without
++      // the foreign key to bunker_connections, the rows need no connections.
++      await tx.$executeRawUnsafe(
++        `CREATE TEMP TABLE connection_permissions (LIKE public.connection_permissions INCLUDING ALL) ON COMMIT DROP`,
++      );
++      for (const [id, connection, method, kind, allowed] of rows)
++        await tx.$executeRaw`INSERT INTO connection_permissions (id, connection_id, method, kind, allowed)
++          VALUES (${id}, ${connection}, ${method}, ${kind}, ${allowed})`;
++      await tx.$executeRawUnsafe(sql);
++      const left = await tx.$queryRaw<
++        { id: string }[]
++      >`SELECT id FROM connection_permissions ORDER BY id`;
++      return left.map((row) => row.id);
++    });
++  }
++
++  it('the unique index lets rows without a kind repeat', async () => {
++    // The reason for the migration: this insert does not fail.
++    const left = await prisma.$transaction(async (tx) => {
++      await tx.$executeRawUnsafe(
++        `CREATE TEMP TABLE connection_permissions (LIKE public.connection_permissions INCLUDING ALL) ON COMMIT DROP`,
++      );
++      await tx.$executeRaw`INSERT INTO connection_permissions (id, connection_id, method, kind, allowed)
++        VALUES ('a', 'c1', 'nip44_encrypt', NULL, true), ('b', 'c1', 'nip44_encrypt', NULL, true)`;
++      return tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM connection_permissions`;
++    });
++    expect(Number(left[0]?.n)).toBe(2);
++  });
++
++  it('keeps one row per connection, method and kind, a grant if there is one', async () => {
++    const left = await migrate([
++      ['a1 pending', 'c1', 'nip44_encrypt', null, false],
++      ['a2 granted', 'c1', 'nip44_encrypt', null, true],
++      ['a3 granted', 'c1', 'nip44_encrypt', null, true],
++      ['b1 pending', 'c1', 'nip44_decrypt', null, false],
++      ['b2 pending', 'c1', 'nip44_decrypt', null, false],
++      ['c1 any kind', 'c1', 'sign_event', null, true],
++      ['c2 any kind', 'c1', 'sign_event', null, true],
++      ['d1 kind 1', 'c1', 'sign_event', 1, true],
++      ['e1 other connection', 'c2', 'nip44_encrypt', null, true],
++    ]);
++    expect(left).toEqual([
++      'a2 granted',
++      'b1 pending',
++      'c1 any kind',
++      'd1 kind 1',
++      'e1 other connection',
++    ]);
++  });
++});
