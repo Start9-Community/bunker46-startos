@@ -5,6 +5,9 @@
 	servers {
 		trusted_proxies static {$STARTOS_IP:127.0.0.1}
 	}
+	# Open event streams never end by themselves, and Caddy's default is to wait for them forever,
+	# so every restart sat out StartOS's 60 s stop timeout. The web interface reconnects by itself.
+	grace_period 5s
 }
 
 :8080 {
