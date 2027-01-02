@@ -28,7 +28,7 @@ COPY --from=source /app ./
 WORKDIR /app
 # The commit shown under Settings. The build has no .git directory, so this must match the
 # upstream-project gitlink (see UPDATING.md).
-ARG GIT_COMMIT=4ace655deedd297c7dba981b5ad8c7b9680abe17
+ARG GIT_COMMIT=1cd0176ffb3bc07adb2c5627d8e9671c095f2575
 RUN pnpm --filter @bunker46/web... run build
 
 FROM caddy:2-alpine AS production
