@@ -1,7 +1,7 @@
+import { primaryUrl } from './actions/primaryUrl'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { ensureSecrets } from './init/seedFiles'
-import { primaryUrl } from './actions/primaryUrl'
 import { sdk } from './sdk'
 import {
   apiPort,
@@ -19,21 +19,21 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const allowRegistration =
     (await storeJson.read((s) => s.allowRegistration).const(effects)) ?? false
 
-  // The StartOS proxy that forwards web traffic with the client in X-Forwarded-For. Trust only
-  // this address: other service containers may share its network, and its range can change.
   const osIp = (await effects.getOsIp()).trim()
   if (!/^[0-9a-fA-F.:]+$/.test(osIp))
     throw new Error(`Unexpected StartOS address: ${osIp}`)
   console.info(`Trusting X-Forwarded-For only from StartOS at ${osIp}`)
 
-  // Passkeys are tied to one hostname (WebAuthn relying party ID) and checked against the origin
-  // the browser reports, so both come from the chosen primary URL. Without one (no HTTPS address
-  // yet), passkeys stay on localhost, where the browser refuses them; passwords still work.
   const webauthnUrl = await primaryUrl.bestUsable(effects).const()
   const webauthn = webauthnUrl ? new URL(webauthnUrl) : null
   const webauthnRpId = webauthn?.hostname ?? 'localhost'
-  const webauthnOrigin = webauthn?.origin ?? `http://localhost:${webPort}`
-  console.info(`Passkeys are tied to ${webauthnOrigin}`)
+  // The verifier rejects an empty expected origin.
+  const webauthnOrigin = webauthn?.origin ?? ''
+  console.info(
+    webauthnOrigin
+      ? `Passkeys are tied to ${webauthnOrigin}`
+      : 'Passkeys require an available primary URL',
+  )
 
   const databaseUrl = `postgresql://${postgresUser}:${secrets.POSTGRES_PASSWORD}@127.0.0.1:${postgresPort}/${postgresDatabase}`
 
@@ -132,7 +132,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
         env: {
           NODE_ENV: 'production',
           PORT: String(apiPort),
-          // Only Caddy in this container talks to the API.
           HOST: '127.0.0.1',
           DATABASE_URL: databaseUrl,
           JWT_SECRET: secrets.JWT_SECRET,
@@ -148,8 +147,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           LOG_LEVEL: 'info',
           ALLOW_REGISTRATION: String(allowRegistration),
           COOKIE_SECURE: 'false',
-          // Caddy on loopback and the StartOS proxy; the client is the next address in
-          // X-Forwarded-For. 'true' or a whole subnet would let others pick their address.
+          // Only the StartOS proxy may supply a client address through Caddy.
           TRUST_PROXY: `loopback,${osIp}`,
         },
       },

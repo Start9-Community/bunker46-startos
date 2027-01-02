@@ -1,6 +1,8 @@
 import { setupManifest } from '@start9labs/start-sdk'
 import { long, short } from './i18n'
 
+const buildArgs = { GIT_COMMIT: { env: 'BUNKER46_UPSTREAM_COMMIT' } }
+
 export const manifest = setupManifest({
   id: 'bunker46',
   title: 'Bunker46',
@@ -21,11 +23,11 @@ export const manifest = setupManifest({
       arch: ['x86_64', 'aarch64'],
     },
     server: {
-      source: { dockerBuild: { dockerfile: 'Dockerfile.server' } },
+      source: { dockerBuild: { dockerfile: 'Dockerfile.server', buildArgs } },
       arch: ['x86_64', 'aarch64'],
     },
     web: {
-      source: { dockerBuild: { dockerfile: 'Dockerfile.web' } },
+      source: { dockerBuild: { dockerfile: 'Dockerfile.web', buildArgs } },
       arch: ['x86_64', 'aarch64'],
     },
   },

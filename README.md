@@ -101,7 +101,7 @@ One interface. Everything else is loopback inside the service.
 | --------- | ---- | ---- | ---- | -------------------------- |
 | Web UI    | `ui` | ui   | 8080 | The Bunker46 web interface |
 
-Bound on the `ui-multi` MultiHost over HTTP and not masked. The API on 3000, PostgreSQL on 5432, and Valkey on 6379 are never exported. The API, PostgreSQL and Valkey are additionally started on loopback listen addresses, so they are unreachable even from elsewhere in the service network. Caddy and the API trust `X-Forwarded-For` only from the StartOS proxy, whose address the package reads at start (`getOsIp`).
+Bound on the `ui-multi` MultiHost over HTTP and not masked. The API on 3000, PostgreSQL on 5432, and Valkey on 6379 are never exported and listen on loopback only. Caddy accepts `X-Forwarded-For` from the StartOS proxy, whose address the package reads at start (`getOsIp`). The API trusts the StartOS proxy and the loopback hop from Caddy.
 
 **CORS stays pinned to loopback**, which is fine because Caddy proxies the API same-origin. **WebAuthn is not**: a passkey is bound to one hostname (the relying party ID) and checked against the origin the browser reports, so `main.ts` derives `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` from the primary URL (see [Set Primary URL](#set-primary-url)). Widening CORS would not help here.
 
@@ -144,14 +144,13 @@ The new password is hashed by running the **application's own** hashing code in 
 ### Set Primary URL
 
 - **Input:** one of the Web UI's HTTPS hostnames (bare IP addresses are left out, since browsers refuse passkeys there). Built on `sdk.setupPrimaryUrl`.
-- **Effect:** stored as `primaryUrl` in `store.json`; `main` turns it into the WebAuthn relying party ID (its hostname) and origin, and the service restarts to apply it.
-- **Without a choice** the SDK's preferred address is used: a public HTTPS domain, else the `.local` address.
+- **Effect:** stored as `primaryUrl` in `store.json`; `main` turns it into the WebAuthn relying party ID (its hostname) and origin, and the service restarts to apply it. StartOS's **Open UI** prefers that same address.
 
-A passkey works only at the address it was registered on. Changing the primary URL makes passkeys registered at the old one stop working; password, TOTP and NIP-46 signing are unaffected.
+Passkeys need a selected HTTPS hostname that is still an address of the Web UI. Bunker46 keeps the user's selection when that hostname is unavailable and does not substitute another. Port changes on the same hostname preserve passkeys; choosing a different hostname makes passkeys for the old hostname stop working until it is chosen again. Password, TOTP and NIP-46 signing are unaffected.
 
 ## Tasks
 
-One optional task, raised while no primary URL is stored or the stored one is no longer an address of the Web UI. It never holds the service: without a choice the preferred address is used.
+One optional task, raised while no primary URL is stored or the chosen hostname has no HTTPS address for the Web UI. It never holds the service.
 
 ## Health Checks
 

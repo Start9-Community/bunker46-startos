@@ -10,7 +10,7 @@ Bunker46 is a self-hosted NIP-46 Nostr key manager. It stores your nsec keys enc
 
 1. Start Bunker46.
 2. Open the **Web UI** interface from the StartOS dashboard and register your account on the sign-up screen.
-3. Optionally, turn on TOTP in the web UI for two-factor authentication and save the recovery codes, or register a passkey or hardware security key. Passkeys work at one web address only — see below.
+3. Optionally, turn on TOTP in the web UI for two-factor authentication and save the recovery codes. To register a passkey or hardware security key, first choose an HTTPS address in **Set Primary URL**.
 4. Import or create Nostr keys in the Bunker46 web UI.
 5. Create NIP-46 connections and copy the generated `bunker://` or `nostrconnect://` URI into compatible Nostr clients.
 
@@ -39,5 +39,5 @@ Back up Bunker46 from the StartOS backup UI. The backup includes the database (v
 ## Limitations
 
 - Bunker46 and your Nostr client must share a relay. Use a `wss://` relay with a public address; Bunker46 cannot use a LAN-only relay, even by hostname.
-- Passkeys work at one address only. A passkey is tied to one exact website address, such as `https://bunker.example.com`, and StartOS can expose Bunker46 under several (a `.local` address, an onion address, custom domains). Choose yours with the **Set Primary URL** action; without a choice Bunker46 uses a public HTTPS domain, else the `.local` address. Register passkeys while you are on that address. Changing it later makes passkeys from the old address stop working. Username/password login, TOTP and NIP-46 signing do not depend on it.
+- Passkeys work at the HTTPS address selected in **Set Primary URL**. Choose an address you can reach, then open it to register or use a passkey. Bunker46 does not switch to a different hostname when the selected one is unavailable. Passkeys already registered for that hostname work again when its address returns. Username/password login, TOTP and NIP-46 signing do not depend on this setting.
 - Keep the Bunker46 service volumes secure. They contain the encrypted key database and the package secrets needed to decrypt it.

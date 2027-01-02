@@ -1,8 +1,10 @@
+import { primaryUrl } from './actions/primaryUrl'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
 import { webPort } from './utils'
 
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
+  const preferredLauncherAddress = await primaryUrl.bestUsable(effects).const()
   const uiMulti = sdk.MultiHost.of(effects, 'ui-multi')
   const uiMultiOrigin = await uiMulti.bindPort(webPort, {
     protocol: 'http',
@@ -17,6 +19,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     username: null,
     path: '',
     query: {},
+    preferredLauncherAddress,
   })
 
   const uiReceipt = await uiMultiOrigin.export([ui])

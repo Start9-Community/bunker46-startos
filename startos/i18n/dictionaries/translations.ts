@@ -31,7 +31,7 @@ export default {
     26: 'Elija la dirección en la que abre Bunker46. Las llaves de acceso quedan vinculadas a ella y solo funcionan allí.',
     27: 'URL',
     28: 'Elija la dirección a la que se vinculan las llaves de acceso',
-    29: 'Las llaves de acceso registradas en otra dirección dejan de funcionar. Si Bunker46 está en ejecución, se reinicia para aplicar el cambio.',
+    29: 'Las llaves de acceso de otro nombre de host dejan de funcionar. Si Bunker46 está en ejecución, se reinicia para aplicar el cambio.',
   },
   de_DE: {
     0: 'Starte Bunker46',
@@ -63,7 +63,7 @@ export default {
     26: 'Wählen Sie die Adresse, unter der Sie Bunker46 öffnen. Passkeys sind an sie gebunden und funktionieren nur dort.',
     27: 'URL',
     28: 'Wählen Sie die Adresse, an die Passkeys gebunden sind',
-    29: 'Unter einer anderen Adresse registrierte Passkeys funktionieren nicht mehr. Wenn Bunker46 läuft, startet es neu, um die Änderung zu übernehmen.',
+    29: 'Passkeys für einen anderen Hostnamen funktionieren nicht mehr. Wenn Bunker46 läuft, startet es neu, um die Änderung zu übernehmen.',
   },
   pl_PL: {
     0: 'Uruchamianie Bunker46',
@@ -95,7 +95,7 @@ export default {
     26: 'Wybierz adres, pod którym otwierasz Bunker46. Klucze dostępu są z nim powiązane i działają tylko tam.',
     27: 'URL',
     28: 'Wybierz adres, z którym powiązane są klucze dostępu',
-    29: 'Klucze dostępu zarejestrowane pod innym adresem przestaną działać. Jeśli Bunker46 działa, uruchomi się ponownie, aby zastosować zmianę.',
+    29: 'Klucze dostępu dla innej nazwy hosta przestaną działać. Jeśli Bunker46 działa, uruchomi się ponownie, aby zastosować zmianę.',
   },
   fr_FR: {
     0: 'Démarrage de Bunker46',
@@ -127,6 +127,6 @@ export default {
     26: 'Choisissez l’adresse à laquelle vous ouvrez Bunker46. Les clés d’accès y sont liées et ne fonctionnent qu’à cette adresse.',
     27: 'URL',
     28: 'Choisissez l’adresse à laquelle les clés d’accès sont liées',
-    29: 'Les clés d’accès enregistrées à une autre adresse cessent de fonctionner. Si Bunker46 est en cours d’exécution, il redémarre pour appliquer la modification.',
+    29: 'Les clés d’accès d’un autre nom d’hôte cessent de fonctionner. Si Bunker46 est en cours d’exécution, il redémarre pour appliquer la modification.',
   },
 } satisfies Record<string, LangDict>

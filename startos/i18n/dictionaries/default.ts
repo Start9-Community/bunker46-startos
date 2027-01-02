@@ -38,7 +38,7 @@ const dict = {
   'Choose the address you open Bunker46 at. Passkeys are tied to it and work only there.': 26,
   URL: 27,
   'Choose the address passkeys are tied to': 28,
-  'Passkeys registered at another address stop working. If Bunker46 is running, it restarts to apply the change.': 29,
+  'Passkeys for a different hostname stop working. If Bunker46 is running, it restarts to apply the change.': 29,
 } as const
 
 /**

@@ -16,8 +16,7 @@ Before changing the pin, verify that the tag still contains `pnpm-lock.yaml`, th
    the verified commit in `upstream-project`. Both Dockerfiles use that same gitlink.
    Revalidate every carried patch in `patches/README.md`; retire patches only when
    their documented conditions are met.
-   Set the `GIT_COMMIT` build argument in both Dockerfiles to the full hash of that commit
-   (`git -C upstream-project rev-parse HEAD`); Settings shows it, and the build has no `.git`.
+   Build with `make` so both images report the checked-out submodule commit in Settings.
    If upstream changes its Node.js or pnpm version, match it in both Dockerfiles.
 2. Confirm the upstream workspace version in `upstream-project/package.json`. If it remains
    unchanged, increment the downstream revision in `startos/versions/current.ts`;
