@@ -1,3 +1,4 @@
+import { primaryUrl } from './actions/primaryUrl'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { ensureSecrets } from './init/seedFiles'
@@ -17,6 +18,22 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const secrets = await ensureSecrets(effects)
   const allowRegistration =
     (await storeJson.read((s) => s.allowRegistration).const(effects)) ?? false
+
+  const osIp = (await effects.getOsIp()).trim()
+  if (!/^[0-9a-fA-F.:]+$/.test(osIp))
+    throw new Error(`Unexpected StartOS address: ${osIp}`)
+  console.info(`Trusting X-Forwarded-For only from StartOS at ${osIp}`)
+
+  const webauthnUrl = await primaryUrl.bestUsable(effects).const()
+  const webauthn = webauthnUrl ? new URL(webauthnUrl) : null
+  const webauthnRpId = webauthn?.hostname ?? 'localhost'
+  // The verifier rejects an empty expected origin.
+  const webauthnOrigin = webauthn?.origin ?? ''
+  console.info(
+    webauthnOrigin
+      ? `Passkeys are tied to ${webauthnOrigin}`
+      : 'Passkeys require an available primary URL',
+  )
 
   const databaseUrl = `postgresql://${postgresUser}:${secrets.POSTGRES_PASSWORD}@127.0.0.1:${postgresPort}/${postgresDatabase}`
 
@@ -115,7 +132,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         env: {
           NODE_ENV: 'production',
           PORT: String(apiPort),
-          HOST: '0.0.0.0',
+          HOST: '127.0.0.1',
           DATABASE_URL: databaseUrl,
           JWT_SECRET: secrets.JWT_SECRET,
           JWT_EXPIRES_IN: '15m',
@@ -125,12 +142,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
           CORS_ORIGINS: `http://localhost:${webPort}`,
           REDIS_URL: `redis://127.0.0.1:${redisPort}`,
           WEBAUTHN_RP_NAME: 'Bunker46',
-          WEBAUTHN_RP_ID: 'localhost',
-          WEBAUTHN_ORIGIN: `http://localhost:${webPort}`,
+          WEBAUTHN_RP_ID: webauthnRpId,
+          WEBAUTHN_ORIGIN: webauthnOrigin,
           LOG_LEVEL: 'info',
           ALLOW_REGISTRATION: String(allowRegistration),
           COOKIE_SECURE: 'false',
-          TRUST_PROXY: 'true',
+          // Only the StartOS proxy may supply a client address through Caddy.
+          TRUST_PROXY: `loopback,${osIp}`,
         },
       },
       ready: {
@@ -146,7 +164,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
     .addDaemon('web', {
       subcontainer: webSubcontainer,
-      exec: { command: sdk.useEntrypoint() },
+      exec: { command: sdk.useEntrypoint(), env: { STARTOS_IP: osIp } },
       ready: {
         display: i18n('Web Interface'),
         fn: () =>

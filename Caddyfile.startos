@@ -1,7 +1,23 @@
+{
+	# StartOS reaches this container from its own proxy; main.ts passes its address (getOsIp) as
+	# STARTOS_IP. Keep the client address that proxy reports in X-Forwarded-For; from anyone else the
+	# header is replaced. Without STARTOS_IP only loopback is trusted.
+	servers {
+		trusted_proxies static {$STARTOS_IP:127.0.0.1}
+	}
+	# Open event streams never end by themselves, and Caddy's default is to wait for them forever,
+	# so every restart sat out StartOS's 60 s stop timeout. The web interface reconnects by itself.
+	grace_period 5s
+}
+
 :8080 {
 	root * /srv
 	encode gzip zstd
+	# Same policies as upstream's apps/web/Caddyfile (v0.3.0): everything from the own address, except
+	# app logos, which can be anywhere. 'unsafe-inline' is for styles only: components set style attributes.
 	header {
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"

@@ -1,11 +1,11 @@
 # Updating the upstream version
 
-This package builds [dsbaars/bunker46](https://github.com/dsbaars/bunker46) from the pinned `upstream-project` Git submodule. Select the newest stable upstream `v*` tag, not the head of `main`.
+This package builds [bunker46/bunker46](https://github.com/bunker46/bunker46) from the pinned `upstream-project` Git submodule. Select the newest stable upstream `v*` tag, not the head of `main`.
 
 ## Determine the latest upstream ref
 
 ```sh
-git ls-remote --tags --refs https://github.com/dsbaars/bunker46.git 'refs/tags/v*'
+git ls-remote --tags --refs https://github.com/bunker46/bunker46.git 'refs/tags/v*'
 ```
 
 Before changing the pin, verify that the tag still contains `pnpm-lock.yaml`, the web and server workspaces, and the server's Prisma schema and entrypoint.
@@ -16,6 +16,8 @@ Before changing the pin, verify that the tag still contains `pnpm-lock.yaml`, th
    the verified commit in `upstream-project`. Both Dockerfiles use that same gitlink.
    Revalidate every carried patch in `patches/README.md`; retire patches only when
    their documented conditions are met.
+   Build with `make` so both images report the checked-out submodule commit in Settings.
+   If upstream changes its Node.js or pnpm version, match it in both Dockerfiles.
 2. Confirm the upstream workspace version in `upstream-project/package.json`. If it remains
    unchanged, increment the downstream revision in `startos/versions/current.ts`;
    reset it to `:0` when the upstream version changes. The exact source pin lives
