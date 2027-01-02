@@ -18,6 +18,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const allowRegistration =
     (await storeJson.read((s) => s.allowRegistration).const(effects)) ?? false
 
+  // The StartOS proxy that forwards web traffic with the client in X-Forwarded-For. Trust only
+  // this address: other service containers may share its network, and its range can change.
+  const osIp = (await effects.getOsIp()).trim()
+  if (!/^[0-9a-fA-F.:]+$/.test(osIp))
+    throw new Error(`Unexpected StartOS address: ${osIp}`)
+  console.info(`Trusting X-Forwarded-For only from StartOS at ${osIp}`)
+
   const databaseUrl = `postgresql://${postgresUser}:${secrets.POSTGRES_PASSWORD}@127.0.0.1:${postgresPort}/${postgresDatabase}`
 
   const dbSubcontainer = sdk.SubContainer.of(
@@ -115,7 +122,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
         env: {
           NODE_ENV: 'production',
           PORT: String(apiPort),
-          HOST: '0.0.0.0',
+          // Only Caddy in this container talks to the API.
+          HOST: '127.0.0.1',
           DATABASE_URL: databaseUrl,
           JWT_SECRET: secrets.JWT_SECRET,
           JWT_EXPIRES_IN: '15m',
@@ -130,9 +138,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
           LOG_LEVEL: 'info',
           ALLOW_REGISTRATION: String(allowRegistration),
           COOKIE_SECURE: 'false',
-          // Caddy on loopback and the StartOS proxy on the lxc bridge; the client is the next address
-          // in X-Forwarded-For. 'true' would also trust LAN clients, which could then pick their address.
-          TRUST_PROXY: 'loopback,10.0.3.0/24',
+          // Caddy on loopback and the StartOS proxy; the client is the next address in
+          // X-Forwarded-For. 'true' or a whole subnet would let others pick their address.
+          TRUST_PROXY: `loopback,${osIp}`,
         },
       },
       ready: {
@@ -148,7 +156,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     })
     .addDaemon('web', {
       subcontainer: webSubcontainer,
-      exec: { command: sdk.useEntrypoint() },
+      exec: { command: sdk.useEntrypoint(), env: { STARTOS_IP: osIp } },
       ready: {
         display: i18n('Web Interface'),
         fn: () =>

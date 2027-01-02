@@ -1,8 +1,9 @@
 {
-	# StartOS reaches this container from its own proxy on the lxc bridge (10.0.3.1). Keep the client
-	# address that proxy reports in X-Forwarded-For; from anyone else the header is replaced.
+	# StartOS reaches this container from its own proxy; main.ts passes its address (getOsIp) as
+	# STARTOS_IP. Keep the client address that proxy reports in X-Forwarded-For; from anyone else the
+	# header is replaced. Without STARTOS_IP only loopback is trusted.
 	servers {
-		trusted_proxies static 10.0.3.0/24
+		trusted_proxies static {$STARTOS_IP:127.0.0.1}
 	}
 }
 
