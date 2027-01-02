@@ -36,7 +36,7 @@ RUN pnpm exec prisma generate
 WORKDIR /app
 # The commit shown under Settings. The build has no .git directory, so this must match the
 # upstream-project gitlink (see UPDATING.md).
-ARG GIT_COMMIT=1cd0176ffb3bc07adb2c5627d8e9671c095f2575
+ARG GIT_COMMIT=c3732d56a24829ac471f9edd6dd45fcc0f4b7c4c
 RUN pnpm --filter @bunker46/server... run build \
   && pnpm --filter @bunker46/server exec vitest run \
     src/common/process-guards.spec.ts \

@@ -10,7 +10,11 @@
 :8080 {
 	root * /srv
 	encode gzip zstd
+	# Same policies as upstream's apps/web/Caddyfile (v0.3.0): everything from the own address, except
+	# app logos, which can be anywhere. 'unsafe-inline' is for styles only: components set style attributes.
 	header {
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"

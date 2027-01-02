@@ -10,6 +10,8 @@ const shape = z.looseObject({
   // unreadable. ensureSecrets only ever fills what is missing.
   ENCRYPTION_KEY: z.string().optional().catch(undefined),
   allowRegistration: z.boolean().catch(false),
+  // The address passkeys are tied to (WebAuthn relying party). Set by the Set Primary URL action.
+  primaryUrl: z.string().nullable().optional().catch(undefined),
 })
 
 export type StoreJson = z.infer<typeof shape>

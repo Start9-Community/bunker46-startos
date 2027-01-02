@@ -33,6 +33,12 @@ const dict = {
   Username: 21,
   Password: 22,
   'Save this now — it is not stored and cannot be shown again.': 23,
+  // actions/primaryUrl.ts
+  'Set Primary URL': 25,
+  'Choose the address you open Bunker46 at. Passkeys are tied to it and work only there.': 26,
+  URL: 27,
+  'Choose the address passkeys are tied to': 28,
+  'Passkeys registered at another address stop working. If Bunker46 is running, it restarts to apply the change.': 29,
 } as const
 
 /**

@@ -1,6 +1,7 @@
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { ensureSecrets } from './init/seedFiles'
+import { primaryUrl } from './actions/primaryUrl'
 import { sdk } from './sdk'
 import {
   apiPort,
@@ -24,6 +25,15 @@ export const main = sdk.setupMain(async ({ effects }) => {
   if (!/^[0-9a-fA-F.:]+$/.test(osIp))
     throw new Error(`Unexpected StartOS address: ${osIp}`)
   console.info(`Trusting X-Forwarded-For only from StartOS at ${osIp}`)
+
+  // Passkeys are tied to one hostname (WebAuthn relying party ID) and checked against the origin
+  // the browser reports, so both come from the chosen primary URL. Without one (no HTTPS address
+  // yet), passkeys stay on localhost, where the browser refuses them; passwords still work.
+  const webauthnUrl = await primaryUrl.bestUsable(effects).const()
+  const webauthn = webauthnUrl ? new URL(webauthnUrl) : null
+  const webauthnRpId = webauthn?.hostname ?? 'localhost'
+  const webauthnOrigin = webauthn?.origin ?? `http://localhost:${webPort}`
+  console.info(`Passkeys are tied to ${webauthnOrigin}`)
 
   const databaseUrl = `postgresql://${postgresUser}:${secrets.POSTGRES_PASSWORD}@127.0.0.1:${postgresPort}/${postgresDatabase}`
 
@@ -133,8 +143,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
           CORS_ORIGINS: `http://localhost:${webPort}`,
           REDIS_URL: `redis://127.0.0.1:${redisPort}`,
           WEBAUTHN_RP_NAME: 'Bunker46',
-          WEBAUTHN_RP_ID: 'localhost',
-          WEBAUTHN_ORIGIN: `http://localhost:${webPort}`,
+          WEBAUTHN_RP_ID: webauthnRpId,
+          WEBAUTHN_ORIGIN: webauthnOrigin,
           LOG_LEVEL: 'info',
           ALLOW_REGISTRATION: String(allowRegistration),
           COOKIE_SECURE: 'false',
