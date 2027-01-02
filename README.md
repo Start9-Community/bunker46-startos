@@ -75,11 +75,11 @@ Two volumes, and neither is the application's own working directory.
 
 One model, and it is the package's whole secret store.
 
-| File         | Format | Modelled                | Written by                   |
-| ------------ | ------ | ----------------------- | ---------------------------- |
-| `store.json` | JSON   | Yes — `FileHelper.json` | Init, `main`, and one action |
+| File         | Format | Modelled                | Written by                    |
+| ------------ | ------ | ----------------------- | ----------------------------- |
+| `store.json` | JSON   | Yes — `FileHelper.json` | Init, `main`, and two actions |
 
-It models four generated secrets — the database password, two JWT signing secrets, and the application's **encryption key** — plus one setting, whether new-user registration is permitted. Unknown fields are preserved when secrets are seeded or registration settings change.
+It models four generated secrets — the database password, two JWT signing secrets, and the application's **encryption key** — plus two settings: whether new-user registration is permitted, and the primary URL passkeys are tied to. Unknown fields are preserved when secrets are seeded or registration settings change.
 
 **The encryption key is the one that matters.** It is what the application encrypts stored Nostr keys with, so `store.json` and the database are two halves of one secret: either alone recovers nothing. Both are in the backup, which is what makes a restore work and what makes the backup sensitive.
 
@@ -103,7 +103,7 @@ One interface. Everything else is loopback inside the service.
 
 Bound on the `ui-multi` MultiHost over HTTP and not masked. The API on 3000, PostgreSQL on 5432, and Valkey on 6379 are never exported. The API, PostgreSQL and Valkey are additionally started on loopback listen addresses, so they are unreachable even from elsewhere in the service network. Caddy and the API trust `X-Forwarded-For` only from the StartOS proxy, whose address the package reads at start (`getOsIp`).
 
-**The application's origin settings are pinned to loopback**, not to the address the user reaches. That is fine for the API, which is proxied same-origin by Caddy, but it has a consequence for WebAuthn — see [Limitations](#limitations-and-differences).
+**CORS stays pinned to loopback**, which is fine because Caddy proxies the API same-origin. **WebAuthn is not**: a passkey is bound to one hostname (the relying party ID) and checked against the origin the browser reports, so `main.ts` derives `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` from the primary URL (see [Set Primary URL](#set-primary-url)). Widening CORS would not help here.
 
 Bunker46 stores its refresh token in an HttpOnly cookie scoped to `/api/auth`. Browser cookie scope uses the hostname and path, so another service on the same StartOS hostname can receive that cookie on a matching path even when it uses a different port. Configure a dedicated hostname for Bunker46 to isolate the cookie. [StartOS interface guidance](https://docs.start9.com/start-os/interfaces.html#shared-addresses-and-browser-cookies)
 
@@ -117,7 +117,7 @@ The daemons come up in order: PostgreSQL and Valkey first, then the API server o
 
 ## Actions
 
-Two actions.
+Three actions.
 
 ### Enable / Disable Registrations
 
@@ -141,9 +141,17 @@ Generates a new password for an existing account. Run it if you are locked out.
 
 The new password is hashed by running the **application's own** hashing code in a throwaway container, so the resulting hash validates against the running server rather than merely looking correct.
 
+### Set Primary URL
+
+- **Input:** one of the Web UI's HTTPS hostnames (bare IP addresses are left out, since browsers refuse passkeys there). Built on `sdk.setupPrimaryUrl`.
+- **Effect:** stored as `primaryUrl` in `store.json`; `main` turns it into the WebAuthn relying party ID (its hostname) and origin, and the service restarts to apply it.
+- **Without a choice** the SDK's preferred address is used: a public HTTPS domain, else the `.local` address.
+
+A passkey works only at the address it was registered on. Changing the primary URL makes passkeys registered at the old one stop working; password, TOTP and NIP-46 signing are unaffected.
+
 ## Tasks
 
-None. This package raises no tasks, so the service is never held on a prompt and its ordinary controls are always available.
+One optional task, raised while no primary URL is stored or the stored one is no longer an address of the Web UI. It never holds the service: without a choice the preferred address is used.
 
 ## Health Checks
 
@@ -174,7 +182,7 @@ The dump authenticates with the database password from the store, so the two hal
 
 ## Limitations and Differences
 
-1. **WebAuthn is configured for loopback**, not for the address the service is reached at. Passkeys registered against a real hostname will not match, so treat TOTP as the second factor this package supports.
+1. **Passkeys work at one address only**, the primary URL. StartOS exposes the Web UI under several addresses (LAN IP, `.local`, onion, custom domains); a passkey registered at one of them does not work at the others. TOTP with recovery codes works everywhere.
 2. **Registration is off by default**, and stays off unless deliberately enabled. The first account is exempt, so setup is unaffected.
 3. **The datastores are private.** PostgreSQL and Valkey are sidecars of this service and cannot be shared with, or substituted by, other services.
 4. **Secrets never rotate.** There is deliberately no action to regenerate the encryption key, because doing so would make every stored Nostr key unreadable.
@@ -229,7 +237,9 @@ interfaces:
 actions:
   - registrations # toggles; name reflects current state
   - reset-password
-tasks: []
+  - set-primary-url # ties passkeys to one hostname
+tasks:
+  - set-primary-url # optional, while unset or stale
 health_checks:
   - server # displayed "API Server"
   - web # displayed "Web Interface"
